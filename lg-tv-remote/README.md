@@ -4,7 +4,7 @@ Android-приложение, которое управляет телевизо
 и запускается голосом через «Окей Google». Не нужны LG ThinQ, Google Home‑интеграция,
 дополнительные устройства и компьютер — посредник сам телефон.
 
-Готовый APK: [`release/TVPult.apk`](release/TVPult.apk) (Android 7.0+, версия 1.1).
+Готовый APK: [`release/TVPult.apk`](release/TVPult.apk) (Android 7.0+, версия 1.2).
 
 ## Установка
 1. Скачайте `TVPult.apk` на телефон и откройте. Разрешите установку из этого источника.
@@ -32,6 +32,25 @@ Android-приложение, которое управляет телевизо
 умного дома и просит подключить Google Home. Эти слова говорите уже пульту, после сигнала.
 
 Ярлыки видны в списке приложений — их можно вынести на рабочий стол как кнопки.
+
+## Gemini: «Окей Google, включи телевизор» (облачный посредник)
+Gemini сам выполняет команды только для устройств из Google Home. Поэтому телевизор
+добавляется в Google Home через телефон:
+
+`Gemini → Google Home → Cloudflare Worker (cloud/worker.js) → приложение на телефоне → ТВ`
+
+- `cloud/worker.js` — привязка аккаунта (OAuth с PIN-кодом) и команды Google Home
+  (SYNC/QUERY/EXECUTE); Durable Object держит WebSocket телефона (бесплатный тариф Cloudflare).
+- Приложение: раздел «Gemini» — вставить код облака `https://…workers.dev#ключ`, включить
+  «Держать связь с облаком», разрешить работу в фоне (на Xiaomi — ещё «Автозапуск»).
+- Google Home Developer Console → проект → Cloud-to-cloud, тип TV, иконка `cloud/icon-144.png`,
+  Account linking: Client ID `tvpult-google`, Client secret (секрет Worker), Authorization URL
+  `…/auth/authorize`, Token URL `…/auth/token`, Cloud fulfillment URL `…/fulfillment`.
+- Google Home → «+» → «Работает с Google Home» → «[test] Мой пульт» → PIN.
+
+Выкладка: `cd cloud && wrangler deploy && wrangler secret bulk secrets.json`
+(секреты: `CLIENT_SECRET`, `LINK_PIN`, `PHONE_KEY`, `TOKEN_SECRET`; в репозиторий не кладутся).
+Проверка цепочки на компьютере: `./test/cloud_e2e.sh` (имитация Google → `wrangler dev` → CloudLink → имитация ТВ).
 
 ## Ограничения
 - Работает, когда телефон в той же Wi‑Fi сети, что и телевизор.
