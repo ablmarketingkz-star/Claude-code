@@ -19,8 +19,8 @@ CHANNELS = [
     for n in range(1, 1500)
 ]
 CHANNELS[4]["channelName"] = "Пятый канал"
-CHANNELS.append({"channelId": "ch-khabar", "channelNumber": "7", "channelName": "Хабар"})
-CHANNELS.append({"channelId": "ch-khabar24", "channelNumber": "31", "channelName": "Хабар 24"})
+CHANNELS.insert(6, {"channelId": "ch-khabar", "channelNumber": "7", "channelName": "Хабар"})
+CHANNELS.insert(30, {"channelId": "ch-khabar24", "channelNumber": "31", "channelName": "Хабар 24"})
 
 
 def main():
@@ -81,6 +81,11 @@ def main():
                 elif uri == "com.webos.service.connectionmanager/getinfo":
                     resp = {"returnValue": True, "wiredInfo": {"macAddress": "AA:BB:CC:DD:EE:FF"},
                             "wifiInfo": {"macAddress": "11:22:33:44:55:66"}}
+                elif uri == "com.webos.applicationManager/listLaunchPoints":
+                    resp = {"returnValue": True, "launchPoints": [
+                        {"id": "youtube.leanback.v4", "title": "YouTube"},
+                        {"id": "netflix", "title": "Netflix"},
+                        {"id": "ivi", "title": "Иви"}]}
                 elif uri == "tv/openChannel" and body.get("channelId") == "ch-bad":
                     resp = {"returnValue": False, "errorText": "no such channel"}
                 else:

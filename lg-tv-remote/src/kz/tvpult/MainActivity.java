@@ -9,7 +9,12 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.net.wifi.WifiManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.widget.CompoundButton;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
@@ -39,6 +44,8 @@ public class MainActivity extends Activity {
     private EditText macField;
     private EditText channelField;
     private EditText stepField;
+    private EditText cloudField;
+    private TextView cloudStatus;
     private boolean closeAfterVoice;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -171,6 +178,24 @@ public class MainActivity extends Activity {
         icons.setOnCheckedChangeListener((b, on) -> setAliasesEnabled(on));
         root.addView(icons);
 
+        header(root, "Gemini: «Окей Google, включи телевизор»");
+        note(root, "Чтобы говорить Gemini просто «включи телевизор», «сделай тише на телевизоре», "
+                + "«переключи на пятый канал», телефон держит связь с облаком, а телевизор "
+                + "добавляется в Google Home. Код облака пришлёт Claude.");
+        cloudField = field(root, "Код облака: https://…workers.dev#ключ", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI);
+        cloudField.setText(prefs.cloudCode());
+        final CheckBox cloud = new CheckBox(this);
+        cloud.setText("Держать связь с облаком (нужно для Gemini)");
+        cloud.setChecked(prefs.cloudEnabled());
+        cloud.setOnCheckedChangeListener((b, on) -> setCloud(on, b));
+        root.addView(cloud);
+        cloudStatus = note(root, "");
+        LinearLayout rc = row(root);
+        button(rc, "Разрешить работу в фоне", v -> askBackground());
+        note(root, "На Xiaomi ещё: Настройки → Приложения → Мой пульт → Автозапуск — включить, "
+                + "Контроль активности (Батарея) — «Нет ограничений».");
+
         header(root, "Настройка");
         note(root, "Телефон и телевизор должны быть в одной Wi‑Fi сети. На телевизоре включите "
                 + "«LG Connect Apps» (Сеть) и «Включение через Wi‑Fi» / «Mobile TV On» (Общие) — "
@@ -190,6 +215,72 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
         });
         return scroll;
+    }
+
+    private final Runnable cloudTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (cloudStatus != null) {
+                String st = prefs.cloudStatus();
+                cloudStatus.setText(prefs.cloudEnabled() ? "Облако: " + (st.isEmpty() ? "…" : st) : "Облако выключено");
+            }
+            main.postDelayed(this, 2000);
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        main.post(cloudTicker);
+        if (prefs.cloudEnabled() && CloudLink.wsUrl(prefs.cloudCode()) != null) {
+            try {
+                CloudService.start(this);
+            } catch (RuntimeException ignored) { }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        main.removeCallbacks(cloudTicker);
+        super.onPause();
+    }
+
+    private void setCloud(boolean on, CompoundButton box) {
+        if (on) {
+            String code = cloudField.getText().toString().trim();
+            if (CloudLink.wsUrl(code) == null) {
+                Toast.makeText(this, "Вставьте код облака вида https://…workers.dev#ключ", Toast.LENGTH_LONG).show();
+                box.setChecked(false);
+                return;
+            }
+            if (!code.equals(prefs.cloudCode())) {
+                CloudService.stop(this);
+                prefs.saveCloudCode(code);
+            }
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+            }
+            prefs.saveCloudEnabled(true);
+            CloudService.start(this);
+        } else {
+            prefs.saveCloudEnabled(false);
+            CloudService.stop(this);
+        }
+    }
+
+    private void askBackground() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                Toast.makeText(this, "Уже разрешено", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException e) {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        }
     }
 
     private void refreshStatus() {

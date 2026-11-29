@@ -57,12 +57,113 @@ final class Commands {
             default:
                 if (cmd.startsWith("ch:")) return channelByNumber(tv, cmd.substring(3));
                 if (cmd.startsWith("chname:")) return channelByName(tv, cmd.substring(7));
+                if (cmd.startsWith("chid:")) {
+                    tv.request("tv/openChannel", obj("channelId", cmd.substring(5)));
+                    return "Канал переключён";
+                }
+                if (cmd.startsWith("chrel:")) {
+                    int n = clamp(parseInt(cmd.substring(6)), -10, 10);
+                    for (int i = 0; i < Math.abs(n); i++) {
+                        tv.request(n > 0 ? "tv/channelUp" : "tv/channelDown", null);
+                        LgTv.sleep(300);
+                    }
+                    return "Канал переключён";
+                }
+                if (cmd.startsWith("vol:")) {
+                    int v = clamp(parseInt(cmd.substring(4)), 0, 100);
+                    tv.request("audio/setVolume", obj("volume", v));
+                    return "Громкость " + v;
+                }
+                if (cmd.startsWith("volrel:")) {
+                    int n = clamp(parseInt(cmd.substring(7)), -30, 30);
+                    for (int i = 0; i < Math.abs(n); i++) {
+                        tv.request(n > 0 ? "audio/volumeUp" : "audio/volumeDown", null);
+                        LgTv.sleep(120);
+                    }
+                    return n >= 0 ? "Громче" : "Тише";
+                }
+                if (cmd.startsWith("app:")) {
+                    tv.request("system.launcher/launch", obj("id", cmd.substring(4)));
+                    return "Открываю приложение";
+                }
+                if (cmd.startsWith("appname:")) return appByName(tv, cmd.substring(8));
                 throw new TvException("Неизвестная команда: " + cmd);
         }
     }
 
+    private static int parseInt(String s) throws TvException {
+        try {
+            return (int) Math.round(Double.parseDouble(s.trim()));
+        } catch (NumberFormatException e) {
+            throw new TvException("Неверное число: " + s);
+        }
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    /** Приложения на телевизоре: [{id, title}]. */
+    static JSONArray launchPoints(LgTv tv) throws IOException {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray list = tv.request("com.webos.applicationManager/listLaunchPoints", null)
+                    .optJSONArray("launchPoints");
+            if (list == null) return out;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject a = list.optJSONObject(i);
+                if (a == null || a.optString("id").isEmpty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", a.optString("id"));
+                o.put("title", a.optString("title"));
+                out.put(o);
+            }
+        } catch (TvException | JSONException ignored) {
+            // телевизор не отдал список
+        }
+        return out;
+    }
+
+    /** Каналы для облака: [{id, number, name}]. */
+    static JSONArray channelCatalog(LgTv tv) throws IOException {
+        JSONArray out = new JSONArray();
+        JSONArray list = channels(tv);
+        for (int i = 0; i < list.length() && out.length() < 300; i++) {
+            JSONObject ch = list.optJSONObject(i);
+            if (ch == null || ch.optString("channelId").isEmpty()) continue;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", ch.optString("channelId"));
+                o.put("number", ch.optString("channelNumber"));
+                o.put("name", ch.optString("channelName"));
+                out.put(o);
+            } catch (JSONException ignored) { }
+        }
+        return out;
+    }
+
+    static String appByName(LgTv tv, String name) throws IOException, TvException {
+        String q = simplify(name);
+        if (q.contains("youtube") || q.contains("ютуб")) {
+            tv.request("system.launcher/launch", obj("id", YOUTUBE_APP));
+            return "Открываю YouTube";
+        }
+        JSONArray apps = launchPoints(tv);
+        JSONObject best = null;
+        for (int i = 0; i < apps.length(); i++) {
+            JSONObject a = apps.optJSONObject(i);
+            String t = simplify(a.optString("title"));
+            if (!t.isEmpty() && (t.contains(q) || q.contains(t))) {
+                if (best == null || t.length() < simplify(best.optString("title")).length()) best = a;
+            }
+        }
+        if (best == null) throw new TvException("Не нашёл приложение «" + name + "»");
+        tv.request("system.launcher/launch", obj("id", best.optString("id")));
+        return "Открываю " + best.optString("title");
+    }
+
     /** Список каналов; пустой, если телевизор его не отдаёт (например, нет эфирного ТВ). */
-    private static JSONArray channels(LgTv tv) throws IOException {
+    static JSONArray channels(LgTv tv) throws IOException {
         try {
             JSONArray list = tv.request("tv/getChannelList", null).optJSONArray("channelList");
             return list != null ? list : new JSONArray();
@@ -113,13 +214,20 @@ final class Commands {
         if (q.isEmpty()) throw new TvException("Не понял, какой канал нужен");
         JSONArray list = channels(tv);
         JSONObject best = null;
+        int bestScore = Integer.MIN_VALUE;
         for (int i = 0; i < list.length(); i++) {
             JSONObject ch = list.optJSONObject(i);
             if (ch == null) continue;
             String name = simplify(ch.optString("channelName"));
             if (name.isEmpty()) continue;
-            if (name.contains(q) || q.contains(name)) {
-                if (best == null || name.length() < simplify(best.optString("channelName")).length()) best = ch;
+            int score;
+            if (name.equals(q)) score = 100000;                       // точное совпадение
+            else if (name.contains(q)) score = 50000 - name.length(); // «хабар» → «Хабар» раньше «Хабар 24»
+            else if (q.contains(name)) score = name.length();         // «хабар 24 канал» → самое длинное
+            else continue;
+            if (score > bestScore) {
+                bestScore = score;
+                best = ch;
             }
         }
         if (best == null) throw new TvException("Не нашёл канал «" + query + "»");

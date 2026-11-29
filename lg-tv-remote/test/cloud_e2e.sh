@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Полная цепочка на компьютере: имитация Google → облако (wrangler dev) → «телефон» (CloudLink) → имитация ТВ.
+#   JSON_JAR=json.jar PYTHON=python3 WRANGLER=/path/node_modules/.bin/wrangler ./test/cloud_e2e.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${JSON_JAR:?}" "${WRANGLER:?}"
+PY="${PYTHON:-python3}"
+T=$(mktemp -d)
+cleanup() { kill $(jobs -p) 2>/dev/null || true; pkill -f "workerd serve" 2>/dev/null || true; rm -rf "$T"; }
+trap cleanup EXIT
+
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/tv.key" -out "$T/tv.crt" -days 2 -subj "/CN=mock" 2>/dev/null
+mkdir -p "$T/classes"
+javac -encoding UTF-8 -cp "$JSON_JAR" -d "$T/classes" \
+    src/kz/tvpult/{Ws,LgTv,TvException,Commands,VoiceParser,Wol,CloudLink}.java test/CloudTest.java
+cp cloud/worker.js cloud/wrangler.toml "$T/"
+cat > "$T/.dev.vars" <<VARS
+CLIENT_SECRET=test-secret
+LINK_PIN=123456
+PHONE_KEY=phone-key-1
+TOKEN_SECRET=token-secret-1
+VARS
+
+"$PY" test/mock_tv.py --cert "$T/tv.crt" --key "$T/tv.key" --log "$T/tv.log" > "$T/tv.out" 2>&1 &
+(cd "$T" && WRANGLER_SEND_METRICS=false "$WRANGLER" dev --port 8787 --ip 127.0.0.1 > "$T/wr.out" 2>&1) &
+for _ in $(seq 120); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 0.5; done
+curl -s http://127.0.0.1:8787/; echo
+
+java -Dstdout.encoding=UTF-8 -cp "$T/classes:$JSON_JAR" kz.tvpult.CloudTest "http://127.0.0.1:8787#phone-key-1" 90 &
+PHONE=$!
+sleep 6
+RC=0
+"$PY" test/google_sim.py http://127.0.0.1:8787 tvpult-google test-secret 123456 || RC=$?
+echo "### Лог имитации ТВ (команды)"; grep -E "request (system|audio|tv/open|tv/channel)|button" "$T/tv.log" || true
+grep -q 'openChannel {"channelId": "ch-khabar24"}' "$T/tv.log" && echo "  OK   «Хабар 24» → свой канал" || { echo "  FAIL Хабар 24"; RC=1; }
+kill $PHONE 2>/dev/null || true
+exit $RC

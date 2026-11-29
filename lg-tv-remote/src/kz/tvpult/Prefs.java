@@ -22,6 +22,16 @@ final class Prefs {
 
     boolean isPaired() { return !host().isEmpty() && !key().isEmpty(); }
 
+    String cloudCode() { return sp.getString("cloud_code", ""); }
+    boolean cloudEnabled() { return sp.getBoolean("cloud_on", false); }
+    long catalogSyncedAt() { return sp.getLong("catalog_at", 0); }
+    String cloudStatus() { return sp.getString("cloud_status", ""); }
+
+    void saveCloudCode(String code) { sp.edit().putString("cloud_code", code.trim()).putLong("catalog_at", 0).apply(); }
+    void saveCloudEnabled(boolean on) { sp.edit().putBoolean("cloud_on", on).apply(); }
+    void saveCatalogSyncedAt(long t) { sp.edit().putLong("catalog_at", t).apply(); }
+    void saveCloudStatus(String s) { sp.edit().putString("cloud_status", s).apply(); }
+
     List<String> macs() {
         String s = sp.getString("macs", "");
         List<String> out = new ArrayList<>();
