@@ -11,8 +11,8 @@ BT="$ANDROID_SDK/build-tools/35.0.0"
 JAR="$ANDROID_SDK/platforms/android-35/android.jar"
 KEYSTORE="${KEYSTORE:-$HOME/.tvpult.keystore}"
 KS_PASS="${KS_PASS:-tvpult}"
-VERSION_CODE="${VERSION_CODE:-1}"
-VERSION_NAME="${VERSION_NAME:-1.0}"
+VERSION_CODE="${VERSION_CODE:-2}"
+VERSION_NAME="${VERSION_NAME:-1.1}"
 
 cd "$(dirname "$0")"
 rm -rf build

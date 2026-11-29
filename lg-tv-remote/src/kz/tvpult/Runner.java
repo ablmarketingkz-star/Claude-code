@@ -51,12 +51,12 @@ final class Runner {
             throws IOException, TvException {
         Prefs p = new Prefs(app);
         if (!p.isPaired()) {
-            throw new TvException("Сначала откройте «Пульт телевизора» и подключите телевизор");
+            throw new TvException("Сначала откройте «Мой пульт» и подключите телевизор");
         }
         if (Commands.ON.equals(cmd)) {
             List<String> macs = p.macs();
             if (macs.isEmpty()) {
-                throw new TvException("MAC-адрес телевизора неизвестен. Откройте «Пульт телевизора» "
+                throw new TvException("MAC-адрес телевизора неизвестен. Откройте «Мой пульт» "
                         + "и подключите телевизор заново, пока он включён, или впишите MAC вручную.");
             }
             Wol.send(macs, p.host(), phoneBroadcast(app));

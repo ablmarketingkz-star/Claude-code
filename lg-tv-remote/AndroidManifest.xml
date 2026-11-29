@@ -16,18 +16,27 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_main"
-        android:label="Пульт телевизора"
+        android:label="Мой пульт"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="Пульт телевизора">
+            android:label="Мой пульт">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Запасное имя для голосового запуска: «Окей Google, открой Джарвис» -->
+        <activity-alias android:name=".MainJarvis" android:targetActivity=".MainActivity"
+            android:exported="true" android:label="Джарвис" android:icon="@drawable/ic_main">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".CommandActivity"
@@ -38,7 +47,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity-alias android:name=".CmdOff" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Выключи телевизор" android:icon="@drawable/ic_off">
+            android:exported="true" android:label="Пульт стоп" android:icon="@drawable/ic_off">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -46,7 +55,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdOn" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Включи телевизор" android:icon="@drawable/ic_on">
+            android:exported="true" android:label="Пульт старт" android:icon="@drawable/ic_on">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -54,7 +63,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdVolUp" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Телевизор громче" android:icon="@drawable/ic_volup">
+            android:exported="true" android:label="Пульт плюс" android:icon="@drawable/ic_volup">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -62,7 +71,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdVolDown" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Телевизор тише" android:icon="@drawable/ic_voldown">
+            android:exported="true" android:label="Пульт минус" android:icon="@drawable/ic_voldown">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -70,7 +79,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdChUp" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Следующий канал" android:icon="@drawable/ic_chup">
+            android:exported="true" android:label="Пульт вперёд" android:icon="@drawable/ic_chup">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -78,7 +87,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdChDown" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Предыдущий канал" android:icon="@drawable/ic_chdown">
+            android:exported="true" android:label="Пульт назад" android:icon="@drawable/ic_chdown">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -86,7 +95,7 @@
         </activity-alias>
 
         <activity-alias android:name=".CmdYoutube" android:targetActivity=".CommandActivity"
-            android:exported="true" android:label="Телевизор Ютуб" android:icon="@drawable/ic_youtube">
+            android:exported="true" android:label="Пульт видео" android:icon="@drawable/ic_youtube">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
