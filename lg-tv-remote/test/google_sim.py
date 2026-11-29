@@ -89,7 +89,8 @@ check(dev["type"] == "action.devices.types.TV", "SYNC: устройство TV")
 ch = dev["attributes"].get("availableChannels", [])
 check(any(c["names"] == ["Хабар"] for c in ch), f"SYNC: каналы с телефона ({len(ch)} шт.)")
 apps = [a["key"] for a in dev["attributes"]["availableApplications"]]
-check("netflix" in apps and "youtube.leanback.v4" in apps, f"SYNC: приложения {apps}")
+check("netflix" in apps and "youtube.leanback.v4" in apps, f"SYNC: приложения {[a for a in apps if not a.startswith('ch:')]}")
+check("ch:5" in apps, f"SYNC: каналы как приложения ({sum(a.startswith('ch:') for a in apps)} шт.)")
 
 st, qr = intent("action.devices.QUERY", {"devices": [{"id": "tv"}]})
 check(qr["payload"]["devices"]["tv"]["online"] is True, "QUERY")
@@ -116,6 +117,8 @@ execute("selectChannel", {"channelName": "хабар"})
 execute("relativeChannel", {"relativeChannelChange": 2})
 execute("appSelect", {"newApplication": "netflix"})
 execute("appSelect", {"newApplicationName": "Иви"})
+execute("appSelect", {"newApplication": "ch:5"})
+execute("appSelect", {"newApplicationName": "Двадцать пятый канал"})
 st, r = intent("action.devices.EXECUTE", {"commands": [{"devices": [{"id": "tv"}],
                                                         "execution": [{"command": "action.devices.commands.Reverse", "params": {}}]}]})
 check(r["payload"]["commands"][0]["errorCode"] == "functionNotSupported", "неподдерживаемая команда")

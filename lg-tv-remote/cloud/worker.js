@@ -220,6 +220,70 @@ async function fulfillment(request, env) {
   }
 }
 
+// ---------- каналы как «приложения» ----------
+// Gemini пока не понимает команды каналов (trait Channel) для телевизоров, но умеет
+// открывать приложения. Поэтому каналы дополнительно отдаём как приложения
+// «Канал 5», «Пятый канал»: «Окей Google, открой пятый канал на телевизоре».
+
+const UNITS_ORD = ["", "первый", "второй", "третий", "четвёртый", "пятый", "шестой", "седьмой", "восьмой", "девятый"];
+const TEENS_ORD = ["десятый", "одиннадцатый", "двенадцатый", "тринадцатый", "четырнадцатый", "пятнадцатый",
+  "шестнадцатый", "семнадцатый", "восемнадцатый", "девятнадцатый"];
+const TENS = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"];
+const TENS_ORD = ["", "", "двадцатый", "тридцатый", "сороковой", "пятидесятый", "шестидесятый", "семидесятый",
+  "восьмидесятый", "девяностый"];
+const UNITS = ["", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"];
+const TEENS = ["десять", "одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать",
+  "семнадцать", "восемнадцать", "девятнадцать"];
+
+function ordinalRu(n) {
+  if (n < 1 || n > 99) return null;
+  if (n < 10) return UNITS_ORD[n];
+  if (n < 20) return TEENS_ORD[n - 10];
+  const t = Math.floor(n / 10), u = n % 10;
+  return u ? TENS[t] + " " + UNITS_ORD[u] : TENS_ORD[t];
+}
+
+function cardinalRu(n) {
+  if (n < 1 || n > 99) return null;
+  if (n < 10) return UNITS[n];
+  if (n < 20) return TEENS[n - 10];
+  const t = Math.floor(n / 10), u = n % 10;
+  return u ? TENS[t] + " " + UNITS[u] : TENS[t];
+}
+
+// «пятый канал», «канал двадцать пять», «канал 12» → 5, 25, 12
+function channelNumberFromText(text) {
+  const t = String(text || "").toLowerCase().replace(/ё/g, "е");
+  const d = t.match(/\d{1,4}/);
+  if (d) return parseInt(d[0], 10);
+  for (let n = 99; n >= 1; n--) {
+    for (const w of [ordinalRu(n), cardinalRu(n)]) {
+      if (w && new RegExp("(^|\\s)" + w.replace(/ё/g, "е") + "(\\s|$)").test(t)) return n;
+    }
+  }
+  return null;
+}
+
+function isMeaningfulChannelName(name) {
+  const n = String(name || "").trim();
+  return n.length > 1 && !/^[A-Za-zА-Яа-я]{0,2}\s*\d+$/.test(n);
+}
+
+function channelApps(channels) {
+  const out = [];
+  const seen = new Set();
+  for (const c of channels) {
+    const num = parseInt(c.number, 10);
+    if (!num || num > 99 || seen.has(num)) continue;
+    seen.add(num);
+    const ru = [`Канал ${num}`, `${num} канал`, `${ordinalRu(num)} канал`, `канал ${cardinalRu(num)}`];
+    if (isMeaningfulChannelName(c.name)) ru.unshift(String(c.name));
+    out.push({ key: "ch:" + num, names: [{ name_synonym: ru, lang: "ru" }, { name_synonym: [`Channel ${num}`], lang: "en" }] });
+    if (out.length >= 99) break;
+  }
+  return out;
+}
+
 function device(info) {
   const channels = (info.channels || [])
     .filter((c) => c && c.id && c.name)
@@ -231,6 +295,7 @@ function device(info) {
     apps.push({ key: String(a.id), names: [{ name_synonym: [String(a.title)], lang: "ru" }, { name_synonym: [String(a.title)], lang: "en" }] });
     if (apps.length >= 40) break;
   }
+  apps.push(...channelApps(info.channels || []));
   const attributes = {
     volumeMaxLevel: 100,
     volumeCanMuteAndUnmute: true,
@@ -251,7 +316,7 @@ function device(info) {
     name: { name: "Телевизор", defaultNames: ["LG TV"], nicknames: ["Телевизор", "ТВ", "Телик"] },
     willReportState: false,
     attributes,
-    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.2" },
+    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.3" },
   };
 }
 
@@ -275,10 +340,19 @@ function toPhoneCommand(cmd) {
     case "action.devices.commands.relativeChannel":
       return { phone: "chrel:" + Math.round(p.relativeChannelChange || 0), states: {} };
     case "action.devices.commands.appSelect":
-      if (p.newApplication) return { phone: "app:" + p.newApplication, states: { currentApplication: p.newApplication } };
+      if (p.newApplication) {
+        const key = String(p.newApplication);
+        if (key.startsWith("ch:")) return { phone: key, states: {} }; // канал, отданный как приложение
+        return { phone: "app:" + key, states: { currentApplication: key } };
+      }
       if (p.newApplicationName) {
         const n = String(p.newApplicationName).toLowerCase();
         if (n.includes("youtube") || n.includes("ютуб")) return { phone: "app:" + YOUTUBE, states: {} };
+        if (n.includes("канал")) {
+          const num = channelNumberFromText(n);
+          if (num) return { phone: "ch:" + num, states: {} };
+          return { phone: "chname:" + n.replace(/канал/g, "").trim(), states: {} };
+        }
         return { phone: "appname:" + p.newApplicationName, states: {} };
       }
       return null;
