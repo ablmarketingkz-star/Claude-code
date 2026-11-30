@@ -28,8 +28,8 @@ final class CloudLink {
         void onStatus(String status, boolean connected);
     }
 
-    static final int PING_INTERVAL = 45000;
-    static final int PONG_TIMEOUT = 15000;
+    static final int PING_INTERVAL = 25000;
+    static final int PONG_TIMEOUT = 10000;
 
     private final String url;
     private final int volumeStep;
@@ -119,7 +119,7 @@ final class CloudLink {
             }
             lastIncoming = System.currentTimeMillis();
             awaitingPong = false;
-            if ("pong".equals(msg)) continue;
+            if ("pong".equals(msg) || "ping".equals(msg)) continue; // ping — облако живо
             JSONObject m;
             try {
                 m = new JSONObject(msg);
@@ -149,17 +149,34 @@ final class CloudLink {
     }
 
     /**
-     * Телефон проснулся или сменилась сеть: если давно не было вестей от облака —
-     * переподключаемся сразу, не дожидаясь таймаута.
+     * Телефон проснулся, разблокирован или сменилась сеть: сразу проверяем связь —
+     * шлём ping и, если облако не ответило за 3 секунды, пересоздаём соединение.
      */
     void wakeUp() {
-        if (System.currentTimeMillis() - lastIncoming > 30000) {
+        final Ws w = ws;
+        if (w == null) {
+            synchronized (wakeLock) {
+                wakeLock.notifyAll(); // не ждём паузу между попытками
+            }
+            return;
+        }
+        final long sentAt = System.currentTimeMillis();
+        try {
+            w.sendText("ping");
+        } catch (IOException e) {
             reconnectNow = true;
             closeSocket();
+            return;
         }
-        synchronized (wakeLock) {
-            wakeLock.notifyAll();
-        }
+        Thread check = new Thread(() -> {
+            LgTv.sleep(3000);
+            if (lastIncoming < sentAt && ws == w) {
+                reconnectNow = true;
+                closeSocket();
+            }
+        }, "cloud-wake-check");
+        check.setDaemon(true);
+        check.start();
     }
 
     void stop() {

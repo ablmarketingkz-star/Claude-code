@@ -220,7 +220,13 @@ public class MainActivity extends Activity {
         public void run() {
             if (cloudStatus != null) {
                 String st = prefs.cloudStatus();
-                cloudStatus.setText(prefs.cloudEnabled() ? "Облако: " + (st.isEmpty() ? "…" : st) : "Облако выключено");
+                String text = prefs.cloudEnabled() ? "Облако: " + (st.isEmpty() ? "…" : st) : "Облако выключено";
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (prefs.cloudEnabled() && pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                    text += "\n⚠ Работа в фоне не разрешена — телефон будет усыплять связь. "
+                            + "Нажмите «Разрешить работу в фоне».";
+                }
+                cloudStatus.setText(text);
             }
             main.postDelayed(this, 2000);
         }
