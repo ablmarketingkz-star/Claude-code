@@ -53,6 +53,11 @@ public class DesktopTest {
         eq(Commands.execute(tv, "ch:05", 3), "Канал 5 — Пятый канал", "канал 05");
         eq(Commands.execute(tv, "ch:9999", 3), "Канал 9999", "канал вне списка — набор цифрами");
         eq(Commands.execute(tv, "chname:хабар", 3), "Канал 7 — Хабар", "канал по названию");
+        eq(Commands.execute(tv, "input:HDMI_2", 3), "Вход HDMI 2", "вход HDMI 2");
+        eq(Commands.execute(tv, Commands.PAUSE, 3), "Пауза", "пауза");
+        eq(Commands.execute(tv, Commands.PLAY, 3), "Продолжаю", "продолжить");
+        eq(Commands.execute(tv, Commands.YT_MUSIC, 3), "YouTube: музыка", "музыка на YouTube");
+        eq(Commands.inputCatalog(tv).length(), 2, "список входов");
         try {
             Commands.execute(tv, "chname:несуществующий", 3);
             check(false, "неизвестный канал должен дать ошибку");
@@ -73,6 +78,9 @@ public class DesktopTest {
                 {"канал Казахстан", "chname:казахстан"}, {"3", "ch:3"}, {"", null},
                 {"включи телевизор пожалуйста", "on"}, {"вруби телек", "on"}, {"включи", "on"},
                 {"выключи через 10 минут", "off"},
+                {"включи hdmi 2", "input:HDMI_2"}, {"переключи на HDMI 3", "input:HDMI_3"},
+                {"поставь на паузу", "media:pause"}, {"пауза", "media:pause"}, {"продолжи", "media:play"},
+                {"включи музыку на ютубе", "yt:музыку"}, {"найди котиков в ютубе", "yt:котиков"},
         };
         for (String[] c : cases) eq(VoiceParser.parse(c[0]), c[1], "«" + c[0] + "»");
 

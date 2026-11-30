@@ -19,6 +19,10 @@ final class VoiceParser {
             "давай", "канал", "канале", "каналу", "на", "по", "телевизор", "телевизоре",
             "телевизору", "тв", "телек", "телик", "пожалуйста", "мне", "хочу", "смотреть", "ка"));
 
+    private static final Set<String> YT_WORDS = new HashSet<>(Arrays.asList(
+            "ютуб", "ютубе", "ютуба", "youtube", "you", "tube", "ю", "туб", "в", "найди", "запусти",
+            "поставь", "открой", "включи"));
+
     static {
         String[][] cardinal = {
                 {"1", "один", "одна"}, {"2", "два", "две"}, {"3", "три"}, {"4", "четыре"},
@@ -99,6 +103,23 @@ final class VoiceParser {
         if (has(t, "без звука", "выключи звук", "отключи звук", "убери звук", "заглуши", " мьют"))
             return Commands.MUTE;
         if (has(t, "включи звук", "верни звук", "со звуком")) return Commands.UNMUTE;
+
+        // HDMI до номеров каналов: «включи hdmi 2» — вход, а не второй канал
+        if (has(t, "hdmi", "эйчдиэмай", "ашдиэмай", "аш ди эм ай", "эйч ди эм ай", "хдми")) {
+            Integer h = number(t);
+            return "input:HDMI_" + (h != null ? h : 1);
+        }
+        if (has(t, "пауз", "останови", "стоп ")) return Commands.PAUSE;
+        if (has(t, "продолж", "воспроизв", "играй", "сними с паузы")) return Commands.PLAY;
+        if (has(t, "ютуб", "youtube", "you tube", "ю туб")) {
+            StringBuilder q = new StringBuilder();
+            for (String tok : t.trim().split(" ")) {
+                if (tok.isEmpty() || STOP_WORDS.contains(tok) || YT_WORDS.contains(tok)) continue;
+                if (q.length() > 0) q.append(' ');
+                q.append(tok);
+            }
+            if (q.length() > 0) return "yt:" + q;   // «включи музыку на ютубе» → поиск
+        }
 
         boolean volume = has(t, "громк", "громче", "тише", "прибав", "убав");
         Integer n = number(t);

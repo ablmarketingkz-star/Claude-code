@@ -31,9 +31,13 @@ PHONE=$!
 sleep 6
 RC=0
 "$PY" test/google_sim.py http://127.0.0.1:8787 tvpult-google test-secret 123456 || RC=$?
-echo "### Лог имитации ТВ (команды)"; grep -E "request (system|audio|tv/open|tv/channel)|button" "$T/tv.log" || true
+echo "### Лог имитации ТВ (команды)"; grep -E "request (system|audio|tv/open|tv/channel|tv/switch|media)|button" "$T/tv.log" || true
 grep -q 'openChannel {"channelId": "ch-khabar24"}' "$T/tv.log" && echo "  OK   «Хабар 24» → свой канал" || { echo "  FAIL Хабар 24"; RC=1; }
 [ "$(grep -c 'openChannel {"channelId": "ch-5"}' "$T/tv.log")" -ge 2 ] && echo "  OK   «открой канал 5» как приложение → канал 5" || { echo "  FAIL канал-приложение"; RC=1; }
 grep -q 'openChannel {"channelId": "ch-25"}' "$T/tv.log" && echo "  OK   «Двадцать пятый канал» → канал 25" || { echo "  FAIL 25"; RC=1; }
+for want in 'switchInput {"inputId": "HDMI_2"}' 'switchInput {"inputId": "HDMI_3"}' 'switchInput {"inputId": "HDMI_1"}' \
+            'media.controls/pause' 'media.controls/play' 'media.controls/rewind' 'search?q=%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0'; do
+  grep -qF "$want" "$T/tv.log" && echo "  OK   ТВ получил: $want" || { echo "  FAIL ТВ не получил: $want"; RC=1; }
+done
 kill $PHONE 2>/dev/null || true
 exit $RC

@@ -42,6 +42,7 @@ public class CloudTest {
                     tv.connect(null);
                     l.send(new JSONObject().put("type", "channels").put("list", Commands.channelCatalog(tv)));
                     l.send(new JSONObject().put("type", "apps").put("list", Commands.launchPoints(tv)));
+                    l.send(new JSONObject().put("type", "inputs").put("list", Commands.inputCatalog(tv)));
                     System.out.println("phone: catalog sent");
                 } catch (Exception e) {
                     System.out.println("phone: catalog failed " + e);

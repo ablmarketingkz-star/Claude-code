@@ -284,6 +284,36 @@ function channelApps(channels) {
   return out;
 }
 
+const DEFAULT_INPUTS = [1, 2, 3, 4].map((n) => ({ id: "HDMI_" + n, label: "HDMI " + n }));
+
+function inputsOf(info) {
+  const list = (info.inputs || []).filter((i) => i && i.id);
+  return list.length ? list.slice(0, 10) : DEFAULT_INPUTS;
+}
+
+function inputSynonyms(i) {
+  const label = String(i.label || i.id);
+  const m = String(i.id).match(/HDMI_?(\d+)/i);
+  const syn = new Set([label]);
+  if (m) ["HDMI " + m[1], "HDMI" + m[1], "вход HDMI " + m[1], "порт HDMI " + m[1]].forEach((x) => syn.add(x));
+  return [...syn];
+}
+
+function extraApps(info) {
+  const apps = inputsOf(info).map((i) => ({
+    key: "input:" + i.id,
+    names: [{ name_synonym: inputSynonyms(i), lang: "ru" }, { name_synonym: inputSynonyms(i), lang: "en" }],
+  }));
+  apps.push({
+    key: "yt:музыка",
+    names: [
+      { name_synonym: ["Музыка на YouTube", "YouTube Музыка", "Музыка в YouTube", "Ютуб музыка", "Музыка в ютубе", "Музыку на ютубе"], lang: "ru" },
+      { name_synonym: ["YouTube Music"], lang: "en" },
+    ],
+  });
+  return apps;
+}
+
 function device(info) {
   const channels = (info.channels || [])
     .filter((c) => c && c.id && c.name)
@@ -295,8 +325,17 @@ function device(info) {
     apps.push({ key: String(a.id), names: [{ name_synonym: [String(a.title)], lang: "ru" }, { name_synonym: [String(a.title)], lang: "en" }] });
     if (apps.length >= 40) break;
   }
+  apps.push(...extraApps(info));
   apps.push(...channelApps(info.channels || []));
+  const inputs = inputsOf(info).map((i) => ({
+    key: String(i.id),
+    names: [{ name_synonym: inputSynonyms(i), lang: "ru" }, { name_synonym: inputSynonyms(i), lang: "en" }],
+  }));
   const attributes = {
+    availableInputs: inputs,
+    orderedInputs: false,
+    commandOnlyInputSelector: true,
+    transportControlSupportedCommands: ["PAUSE", "RESUME", "STOP", "SEEK_RELATIVE"],
     volumeMaxLevel: 100,
     volumeCanMuteAndUnmute: true,
     levelStepSize: info.volumeStep || 3,
@@ -312,11 +351,13 @@ function device(info) {
       "action.devices.traits.Volume",
       "action.devices.traits.Channel",
       "action.devices.traits.AppSelector",
+      "action.devices.traits.InputSelector",
+      "action.devices.traits.TransportControl",
     ],
     name: { name: "Телевизор", defaultNames: ["LG TV"], nicknames: ["Телевизор", "ТВ", "Телик"] },
     willReportState: false,
     attributes,
-    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.3" },
+    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.4" },
   };
 }
 
@@ -342,11 +383,17 @@ function toPhoneCommand(cmd) {
     case "action.devices.commands.appSelect":
       if (p.newApplication) {
         const key = String(p.newApplication);
-        if (key.startsWith("ch:")) return { phone: key, states: {} }; // канал, отданный как приложение
+        // каналы, входы и поиск YouTube, отданные Gemini как «приложения»
+        if (key.startsWith("ch:") || key.startsWith("input:") || key.startsWith("yt:")) return { phone: key, states: {} };
         return { phone: "app:" + key, states: { currentApplication: key } };
       }
       if (p.newApplicationName) {
         const n = String(p.newApplicationName).toLowerCase();
+        if (/hdmi|хдми/.test(n)) {
+          const d = n.match(/\d+/);
+          return { phone: "input:HDMI_" + (d ? d[0] : "1"), states: {} };
+        }
+        if ((n.includes("youtube") || n.includes("ютуб")) && n.includes("музык")) return { phone: "yt:музыка", states: {} };
         if (n.includes("youtube") || n.includes("ютуб")) return { phone: "app:" + YOUTUBE, states: {} };
         if (n.includes("канал")) {
           const num = channelNumberFromText(n);
@@ -356,6 +403,16 @@ function toPhoneCommand(cmd) {
         return { phone: "appname:" + p.newApplicationName, states: {} };
       }
       return null;
+    case "action.devices.commands.SetInput":
+      return p.newInput ? { phone: "input:" + p.newInput, states: { currentInput: p.newInput } } : null;
+    case "action.devices.commands.mediaPause":
+      return { phone: "media:pause", states: {} };
+    case "action.devices.commands.mediaResume":
+      return { phone: "media:play", states: {} };
+    case "action.devices.commands.mediaStop":
+      return { phone: "media:stop", states: {} };
+    case "action.devices.commands.mediaSeekRelative":
+      return { phone: (p.relativePositionMs || 0) < 0 ? "media:rewind" : "media:ff", states: {} };
     default:
       return null;
   }
@@ -435,6 +492,7 @@ export class Hub {
       connected: this.state.getWebSockets().length > 0,
       channels: (await s.get("channels")) || [],
       apps: (await s.get("apps")) || [],
+      inputs: (await s.get("inputs")) || [],
       volumeStep: (await s.get("volumeStep")) || 3,
       state: (await s.get("tvstate")) || { on: true },
     };
@@ -451,6 +509,8 @@ export class Hub {
       await s.put("channels", m.list.slice(0, 300));
     } else if (m.type === "apps" && Array.isArray(m.list)) {
       await s.put("apps", m.list.slice(0, 60));
+    } else if (m.type === "inputs" && Array.isArray(m.list)) {
+      await s.put("inputs", m.list.slice(0, 20));
     } else if (m.type === "result") {
       const resolve = this.pending.get(m.id);
       if (resolve) {

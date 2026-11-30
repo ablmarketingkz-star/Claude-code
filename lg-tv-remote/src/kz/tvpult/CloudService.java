@@ -170,8 +170,10 @@ public class CloudService extends Service {
                 tv.connect(null);
                 JSONArray channels = Commands.channelCatalog(tv);
                 JSONArray apps = Commands.launchPoints(tv);
+                JSONArray inputs = Commands.inputCatalog(tv);
                 l.send(new JSONObject().put("type", "channels").put("list", channels));
                 l.send(new JSONObject().put("type", "apps").put("list", apps));
+                l.send(new JSONObject().put("type", "inputs").put("list", inputs));
                 prefs.saveCatalogSyncedAt(System.currentTimeMillis());
             } catch (IOException | TvException | JSONException e) {
                 // телевизор выключен — пришлём каналы при следующем подключении

@@ -3,7 +3,6 @@ package kz.tvpult;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -126,12 +125,24 @@ public class MainActivity extends Activity {
         status = note(root, "");
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
 
+        header(root, "Голосом: «Окей Google, …»");
+        note(root, "• «включи / выключи телевизор»\n"
+                + "• «сделай громче / тише на телевизоре», «громкость на телевизоре 20»\n"
+                + "• «выключи / включи звук на телевизоре»\n"
+                + "• «открой пятый канал на телевизоре», «включи канал 12 на телевизоре»\n"
+                + "• «включи HDMI 2 на телевизоре»\n"
+                + "• «открой YouTube (Кинопоиск, Lampa, Okko…) на телевизоре»\n"
+                + "• «открой музыку на YouTube на телевизоре»\n"
+                + "• «поставь на паузу на телевизоре», «продолжи на телевизоре»\n\n"
+                + "Работает, когда телефон дома в Wi‑Fi и включена связь с облаком (ниже). "
+                + "После обновления облака скажите «Окей Google, синхронизируй устройства».");
+
         Button voice = new Button(this);
-        voice.setText("🎤  Сказать команду");
+        voice.setText("🎤  Сказать команду пульту");
         voice.setAllCaps(false);
-        voice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        voice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         voice.setOnClickListener(v -> { closeAfterVoice = false; listen(); });
-        root.addView(voice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72)));
+        root.addView(voice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         header(root, "Пульт");
         LinearLayout r1 = row(root);
@@ -145,6 +156,14 @@ public class MainActivity extends Activity {
         button(r3, "◀ Канал", v -> run(Commands.CH_DOWN));
         button(r3, "Канал ▶", v -> run(Commands.CH_UP));
         button(r3, "YouTube", v -> run(Commands.YOUTUBE));
+        LinearLayout r3b = row(root);
+        button(r3b, "⏸ Пауза", v -> run(Commands.PAUSE));
+        button(r3b, "▶ Пуск", v -> run(Commands.PLAY));
+        button(r3b, "♪ Музыка", v -> run(Commands.YT_MUSIC));
+        LinearLayout r3c = row(root);
+        button(r3c, "HDMI 1", v -> run("input:HDMI_1"));
+        button(r3c, "HDMI 2", v -> run("input:HDMI_2"));
+        button(r3c, "HDMI 3", v -> run("input:HDMI_3"));
         LinearLayout r4 = row(root);
         channelField = new EditText(this);
         channelField.setHint("Номер канала");
@@ -155,38 +174,12 @@ public class MainActivity extends Activity {
             if (!n.isEmpty()) run("ch:" + n);
         });
 
-        header(root, "Голосом через Google");
-        note(root, "Скажите телефону «Окей Google, открой приложение …»:\n"
-                + "• «… Мой пульт» (или «… Джарвис») — после сигнала любая команда: «выключи», "
-                + "«включи», «громче», «пятый канал», «канал Хабар», «ютуб», «без звука»\n"
-                + "• «… Пульт стоп» — выключить\n"
-                + "• «… Пульт старт» — включить\n"
-                + "• «… Пульт плюс» / «… Пульт минус» — громкость\n"
-                + "• «… Пульт вперёд» / «… Пульт назад» — канал\n"
-                + "• «… Пульт видео» — YouTube\n\n"
-                + "Не говорите Google слова «телевизор», «включи», «выключи» — Gemini принимает их "
-                + "за команду умного дома и просит подключить Google Home. Их говорите уже пульту, "
-                + "после сигнала.");
-        final CheckBox auto = new CheckBox(this);
-        auto.setText("Сразу слушать команду при открытии пульта");
-        auto.setChecked(prefs.autoListen());
-        auto.setOnCheckedChangeListener((b, on) -> prefs.saveAutoListen(on));
-        root.addView(auto);
-        final CheckBox icons = new CheckBox(this);
-        icons.setText("Показывать ярлыки команд в списке приложений (нужны для «Окей Google, открой …»)");
-        icons.setChecked(aliasesEnabled());
-        icons.setOnCheckedChangeListener((b, on) -> setAliasesEnabled(on));
-        root.addView(icons);
-
-        header(root, "Gemini: «Окей Google, включи телевизор»");
-        note(root, "Чтобы говорить Gemini просто «включи телевизор», «сделай тише на телевизоре», "
-                + "«переключи на пятый канал», телефон держит связь с облаком, а телевизор "
-                + "добавляется в Google Home. Код облака пришлёт Claude.");
+        header(root, "Связь с облаком (для Gemini)");
         cloudField = field(root, "Код облака: https://…workers.dev#ключ", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_URI);
         cloudField.setText(prefs.cloudCode());
         final CheckBox cloud = new CheckBox(this);
-        cloud.setText("Держать связь с облаком (нужно для Gemini)");
+        cloud.setText("Держать связь с облаком");
         cloud.setChecked(prefs.cloudEnabled());
         cloud.setOnCheckedChangeListener((b, on) -> setCloud(on, b));
         root.addView(cloud);
@@ -209,6 +202,11 @@ public class MainActivity extends Activity {
         macField.setText(android.text.TextUtils.join(", ", prefs.macs()));
         stepField = field(root, "Шаг громкости (1–10)", InputType.TYPE_CLASS_NUMBER);
         stepField.setText(String.valueOf(prefs.volumeStep()));
+        final CheckBox auto = new CheckBox(this);
+        auto.setText("Сразу слушать команду при открытии приложения");
+        auto.setChecked(prefs.autoListen());
+        auto.setOnCheckedChangeListener((b, on) -> prefs.saveAutoListen(on));
+        root.addView(auto);
         LinearLayout r6 = row(root);
         button(r6, "Сохранить", v -> {
             saveFields();
@@ -432,23 +430,5 @@ public class MainActivity extends Activity {
         Runner.run(this, cmd, (ok, message) -> {
             if (ok && close) finish();
         });
-    }
-
-    // ---------- ярлыки команд ----------
-
-    private boolean aliasesEnabled() {
-        PackageManager pm = getPackageManager();
-        int s = pm.getComponentEnabledSetting(new ComponentName(this, CommandActivity.ALIASES[0][0]));
-        return s != PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-    }
-
-    private void setAliasesEnabled(boolean on) {
-        PackageManager pm = getPackageManager();
-        for (String[] a : CommandActivity.ALIASES) {
-            pm.setComponentEnabledSetting(new ComponentName(this, a[0]),
-                    on ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP);
-        }
     }
 }

@@ -21,6 +21,10 @@ final class Commands {
     static final String MUTE = "mute";
     static final String UNMUTE = "unmute";
 
+    static final String PAUSE = "media:pause";
+    static final String PLAY = "media:play";
+    static final String YT_MUSIC = "yt:музыка";
+
     static final String YOUTUBE_APP = "youtube.leanback.v4";
     static final String LIVE_TV_APP = "com.webos.app.livetv";
 
@@ -87,6 +91,22 @@ final class Commands {
                     return "Открываю приложение";
                 }
                 if (cmd.startsWith("appname:")) return appByName(tv, cmd.substring(8));
+                if (cmd.startsWith("input:")) {
+                    String id = cmd.substring(6);
+                    tv.request("tv/switchInput", obj("inputId", id));
+                    return "Вход " + id.replace('_', ' ');
+                }
+                if (cmd.startsWith("media:")) {
+                    switch (cmd.substring(6)) {
+                        case "pause": tv.request("media.controls/pause", null); return "Пауза";
+                        case "play": tv.request("media.controls/play", null); return "Продолжаю";
+                        case "stop": tv.request("media.controls/stop", null); return "Стоп";
+                        case "rewind": tv.request("media.controls/rewind", null); return "Назад";
+                        case "ff": tv.request("media.controls/fastForward", null); return "Вперёд";
+                        default: throw new TvException("Неизвестная команда: " + cmd);
+                    }
+                }
+                if (cmd.startsWith("yt:")) return youtubeSearch(tv, cmd.substring(3));
                 throw new TvException("Неизвестная команда: " + cmd);
         }
     }
@@ -138,6 +158,43 @@ final class Commands {
                 o.put("name", ch.optString("channelName"));
                 out.put(o);
             } catch (JSONException ignored) { }
+        }
+        return out;
+    }
+
+    /** Открыть YouTube с поиском (например «музыка»). */
+    static String youtubeSearch(LgTv tv, String query) throws IOException, TvException {
+        String q = query.trim();
+        JSONObject params = new JSONObject();
+        JSONObject body = new JSONObject();
+        try {
+            params.put("contentTarget", "https://www.youtube.com/tv#/search?q="
+                    + java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20"));
+            body.put("id", YOUTUBE_APP);
+            body.put("params", params);
+        } catch (JSONException | java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+        tv.request("system.launcher/launch", body);
+        return "YouTube: " + q;
+    }
+
+    /** Входы телевизора для облака: [{id, label}]. */
+    static JSONArray inputCatalog(LgTv tv) throws IOException {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray list = tv.request("tv/getExternalInputList", null).optJSONArray("devices");
+            if (list == null) return out;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject d = list.optJSONObject(i);
+                if (d == null || d.optString("id").isEmpty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", d.optString("id"));
+                o.put("label", d.optString("label", d.optString("id")));
+                out.put(o);
+            }
+        } catch (TvException | JSONException ignored) {
+            // телевизор не отдал список
         }
         return out;
     }

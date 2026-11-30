@@ -91,6 +91,9 @@ check(any(c["names"] == ["Хабар"] for c in ch), f"SYNC: каналы с т�
 apps = [a["key"] for a in dev["attributes"]["availableApplications"]]
 check("netflix" in apps and "youtube.leanback.v4" in apps, f"SYNC: приложения {[a for a in apps if not a.startswith('ch:')]}")
 check("ch:5" in apps, f"SYNC: каналы как приложения ({sum(a.startswith('ch:') for a in apps)} шт.)")
+check("input:HDMI_2" in apps and "yt:музыка" in apps, "SYNC: входы и музыка YouTube как приложения")
+check("action.devices.traits.InputSelector" in dev["traits"] and "action.devices.traits.TransportControl" in dev["traits"], "SYNC: входы и воспроизведение")
+check([i["key"] for i in dev["attributes"]["availableInputs"]] == ["HDMI_1", "HDMI_2"], "SYNC: входы с телефона")
 
 st, qr = intent("action.devices.QUERY", {"devices": [{"id": "tv"}]})
 check(qr["payload"]["devices"]["tv"]["online"] is True, "QUERY")
@@ -118,6 +121,13 @@ execute("relativeChannel", {"relativeChannelChange": 2})
 execute("appSelect", {"newApplication": "netflix"})
 execute("appSelect", {"newApplicationName": "Иви"})
 execute("appSelect", {"newApplication": "ch:5"})
+execute("appSelect", {"newApplication": "input:HDMI_2"})
+execute("appSelect", {"newApplicationName": "HDMI 3"})
+execute("appSelect", {"newApplication": "yt:музыка"})
+execute("SetInput", {"newInput": "HDMI_1"})
+execute("mediaPause", {})
+execute("mediaResume", {})
+execute("mediaSeekRelative", {"relativePositionMs": -10000})
 execute("appSelect", {"newApplicationName": "Двадцать пятый канал"})
 st, r = intent("action.devices.EXECUTE", {"commands": [{"devices": [{"id": "tv"}],
                                                         "execution": [{"command": "action.devices.commands.Reverse", "params": {}}]}]})

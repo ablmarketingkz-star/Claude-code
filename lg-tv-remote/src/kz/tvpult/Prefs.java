@@ -18,7 +18,7 @@ final class Prefs {
     String host() { return sp.getString("host", ""); }
     String key() { return sp.getString("key", ""); }
     int volumeStep() { return sp.getInt("vol_step", 3); }
-    boolean autoListen() { return sp.getBoolean("auto_listen", true); }
+    boolean autoListen() { return sp.getBoolean("auto_listen", false); }
 
     boolean isPaired() { return !host().isEmpty() && !key().isEmpty(); }
 

@@ -81,6 +81,10 @@ def main():
                 elif uri == "com.webos.service.connectionmanager/getinfo":
                     resp = {"returnValue": True, "wiredInfo": {"macAddress": "AA:BB:CC:DD:EE:FF"},
                             "wifiInfo": {"macAddress": "11:22:33:44:55:66"}}
+                elif uri == "tv/getExternalInputList":
+                    resp = {"returnValue": True, "devices": [
+                        {"id": "HDMI_1", "label": "HDMI 1", "connected": True},
+                        {"id": "HDMI_2", "label": "PlayStation", "connected": True}]}
                 elif uri == "com.webos.applicationManager/listLaunchPoints":
                     resp = {"returnValue": True, "launchPoints": [
                         {"id": "youtube.leanback.v4", "title": "YouTube"},
