@@ -389,8 +389,113 @@ function device(info) {
     name: { name: "Телевизор", defaultNames: ["LG TV"], nicknames: ["Телевизор", "ТВ", "Телик"] },
     willReportState: false,
     attributes,
-    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.5" },
+    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.6" },
   };
+}
+
+// ---------- поиск канала / приложения / входа по названию от Gemini ----------
+// Gemini присылает «мужское кино», «muzhskoe_kino», «музское кино» вместо ключа.
+
+const TRANSLIT = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "i", к: "k", л: "l",
+  м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh",
+  щ: "sh", ъ: "", ы: "i", ь: "", э: "e", ю: "u", я: "ia", ә: "a", ғ: "g", қ: "k", ң: "n", ө: "o", ұ: "u",
+  ү: "u", һ: "h", і: "i",
+};
+
+// «первый канал евразия» → «1 канал евразия», «двадцать пятый» → «25»
+function numberWordsToDigits(s) {
+  let t = String(s || "").toLowerCase().replace(/ё/g, "е");
+  for (let n = 99; n >= 1; n--) {
+    for (const w of [ordinalRu(n), cardinalRu(n)]) {
+      if (!w) continue;
+      t = t.replace(new RegExp("(^|[^а-я])" + w.replace(/ё/g, "е") + "(?=$|[^а-я])", "g"), "$1" + n);
+    }
+  }
+  return t;
+}
+
+// те же слова без учёта порядка: «habar_24» ≈ «24 Хабар»
+function sortedKey(s) {
+  return numberWordsToDigits(s).replace(/[_\-–—:,.]+/g, " ").split(/\s+/).map(matchKey).filter(Boolean).sort().join("");
+}
+
+function matchKey(s) {
+  let t = numberWordsToDigits(s);
+  t = [...t].map((ch) => (ch in TRANSLIT ? TRANSLIT[ch] : ch)).join("");
+  t = t.replace(/kh/g, "h").replace(/ts/g, "c").replace(/q/g, "k").replace(/y/g, "i").replace(/w/g, "v")
+    .replace(/ya/g, "ia").replace(/yu/g, "u").replace(/x/g, "ks").replace(/j/g, "zh");
+  return t.replace(/[^a-z0-9]/g, "");
+}
+
+function levenshtein(a, b) {
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+
+function similarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  // числа должны совпадать точно: «25 канал» ≠ «5 канал»
+  const da = (a.match(/\d+/g) || []).join(",");
+  const db = (b.match(/\d+/g) || []).join(",");
+  if (da && db && da !== db) return 0;
+  const short = a.length < b.length ? a : b;
+  const long = a.length < b.length ? b : a;
+  if (short.length >= 4 && long.includes(short)) return 0.9 * (short.length / long.length) + 0.1;
+  return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
+}
+
+function resolveApp(info, raw) {
+  const text = String(raw || "").trim();
+  const apps = [{ id: YOUTUBE, title: "YouTube" }, ...(info.apps || [])];
+  if (apps.some((a) => a.id === text)) return { phone: "app:" + text, states: { currentApplication: text } };
+  const low = text.toLowerCase().replace(/ё/g, "е").replace(/_/g, " ");
+  if (/hdmi|хдми/.test(low)) {
+    const d = low.match(/\d+/);
+    return { phone: "input:HDMI_" + (d ? d[0] : "1"), states: {} };
+  }
+  if (/youtube|ютуб/.test(low) && /музык|music/.test(low)) return { phone: "yt:музыка", states: {} };
+  // «канал 5», «channel 5», «5» — явно номер, а не название «Пятый канал»
+  const explicit = low.trim().match(/^(?:канал|channel|kanal)?\s*(?:номер\s*)?(\d{1,4})$/);
+  if (explicit) return { phone: "ch:" + parseInt(explicit[1], 10), states: {} };
+  const num = /канал|channel|kanal/.test(low) ? channelNumberFromText(low) : null;
+  const q = matchKey(text);
+  const qs = sortedKey(text);
+  const qHasDigits = /\d/.test(q);
+  let best = null;
+  let bestScore = 0;
+  const consider = (name, cmd) => {
+    // «Okko: кино, сериалы, спорт, ТВ» — сравниваем и с началом названия («Okko»)
+    const variants = [name, String(name || "").split(/[:,(–—|-]/)[0]];
+    for (const v of variants) {
+      const k = matchKey(v);
+      let sc = Math.max(similarity(q, k), similarity(qs, sortedKey(v)));
+      if (qHasDigits && !/\d/.test(k)) sc *= 0.8; // в запросе есть число, а в названии нет
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = cmd;
+      }
+    }
+  };
+  for (const a of apps) consider(a.title, { phone: "app:" + a.id, states: { currentApplication: a.id } });
+  for (const c of info.channels || []) {
+    if (c && c.id && isMeaningfulChannelName(c.name)) consider(c.name, { phone: "chid:" + c.id, states: {} });
+  }
+  for (const i of inputsOf(info)) consider(i.label || i.id, { phone: "input:" + i.id, states: {} });
+  if (best && bestScore >= 0.75) return best; // «Пятый канал» по названию важнее номера 5
+  if (num) return { phone: "ch:" + num, states: {} };
+  if (best && bestScore >= 0.6) return best;
+  return { phone: "appname:" + text, states: {} };
 }
 
 // Команда Google → команда приложения на телефоне.
@@ -412,29 +517,13 @@ function toPhoneCommand(cmd) {
       return null;
     case "action.devices.commands.relativeChannel":
       return { phone: "chrel:" + Math.round(p.relativeChannelChange || 0), states: {} };
-    case "action.devices.commands.appSelect":
-      if (p.newApplication) {
-        const key = String(p.newApplication);
-        // каналы, входы и поиск YouTube, отданные Gemini как «приложения»
-        if (key.startsWith("ch:") || key.startsWith("input:") || key.startsWith("yt:")) return { phone: key, states: {} };
-        return { phone: "app:" + key, states: { currentApplication: key } };
-      }
-      if (p.newApplicationName) {
-        const n = String(p.newApplicationName).toLowerCase();
-        if (/hdmi|хдми/.test(n)) {
-          const d = n.match(/\d+/);
-          return { phone: "input:HDMI_" + (d ? d[0] : "1"), states: {} };
-        }
-        if ((n.includes("youtube") || n.includes("ютуб")) && n.includes("музык")) return { phone: "yt:музыка", states: {} };
-        if (n.includes("youtube") || n.includes("ютуб")) return { phone: "app:" + YOUTUBE, states: {} };
-        if (n.includes("канал")) {
-          const num = channelNumberFromText(n);
-          if (num) return { phone: "ch:" + num, states: {} };
-          return { phone: "chname:" + n.replace(/канал/g, "").trim(), states: {} };
-        }
-        return { phone: "appname:" + p.newApplicationName, states: {} };
-      }
-      return null;
+    case "action.devices.commands.appSelect": {
+      const key = String(p.newApplication || "");
+      // каналы, входы и поиск YouTube, которые мы сами отдали Gemini как «приложения»
+      if (key.startsWith("ch:") || key.startsWith("input:") || key.startsWith("yt:")) return { phone: key, states: {} };
+      const text = key || String(p.newApplicationName || "");
+      return text ? { resolve: text } : null; // Gemini часто присылает своё написание названия
+    }
     case "action.devices.commands.SetInput":
       return p.newInput ? { phone: "input:" + p.newInput, states: { currentInput: p.newInput } } : null;
     case "action.devices.commands.mediaPause":
@@ -452,13 +541,22 @@ function toPhoneCommand(cmd) {
 
 async function execute(h, payload) {
   const results = [];
+  let info = null;
   for (const group of (payload && payload.commands) || []) {
     const ids = (group.devices || []).map((d) => d.id);
     if (!ids.includes(DEVICE_ID)) {
       results.push({ ids, status: "ERROR", errorCode: "deviceNotFound" });
       continue;
     }
-    const mapped = (group.execution || []).map(toPhoneCommand);
+    const mapped = [];
+    for (const e of group.execution || []) {
+      let m = toPhoneCommand(e);
+      if (m && m.resolve) {
+        if (!info) info = await (await h.fetch("https://hub/info")).json();
+        m = resolveApp(info, m.resolve);
+      }
+      mapped.push(m);
+    }
     if (!mapped.length || mapped.some((m) => !m)) {
       await log(h, "не поддерживается");
       results.push({ ids, status: "ERROR", errorCode: "functionNotSupported" });

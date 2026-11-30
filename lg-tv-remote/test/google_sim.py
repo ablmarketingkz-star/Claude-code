@@ -124,6 +124,8 @@ execute("relativeChannel", {"relativeChannelChange": 2})
 execute("appSelect", {"newApplication": "netflix"})
 execute("appSelect", {"newApplicationName": "Иви"})
 execute("appSelect", {"newApplication": "ch:5"})
+execute("appSelect", {"newApplication": "habar_24"})      # как присылает Gemini: своё написание
+execute("appSelect", {"newApplication": "нетфликс"})
 execute("appSelect", {"newApplication": "input:HDMI_2"})
 execute("appSelect", {"newApplicationName": "HDMI 3"})
 execute("appSelect", {"newApplication": "yt:музыка"})
