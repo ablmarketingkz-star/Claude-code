@@ -35,6 +35,9 @@ export default {
           return await fulfillment(request, env);
         case "/phone":
           return hub(env).fetch(request);
+        case "/logs": // последние запросы Google — для диагностики, по ключу телефона
+          if (!safeEqual(url.searchParams.get("key"), env.PHONE_KEY)) return new Response("Forbidden", { status: 403 });
+          return hub(env).fetch("https://hub/logs");
         default:
           return new Response("Not found", { status: 404 });
       }
@@ -46,6 +49,12 @@ export default {
 
 function hub(env) {
   return env.HUB.get(env.HUB.idFromName("hub"));
+}
+
+async function log(h, line) {
+  try {
+    await h.fetch("https://hub/log", { method: "POST", body: String(line).slice(0, 1500) });
+  } catch {}
 }
 
 function textHeaders(type = "text/plain") {
@@ -195,6 +204,13 @@ async function fulfillment(request, env) {
   const body = await request.json();
   const input = (body.inputs || [])[0] || {};
   const requestId = body.requestId;
+  const h0 = hub(env);
+  if (input.intent === "action.devices.EXECUTE") {
+    const cmds = ((input.payload && input.payload.commands) || []).flatMap((g) => g.execution || []);
+    await log(h0, "Google EXECUTE " + JSON.stringify(cmds));
+  } else {
+    await log(h0, "Google " + String(input.intent || "?").replace("action.devices.", ""));
+  }
   const h = hub(env);
   switch (input.intent) {
     case "action.devices.SYNC": {
@@ -269,17 +285,33 @@ function isMeaningfulChannelName(name) {
   return n.length > 1 && !/^[A-Za-zА-Яа-я]{0,2}\s*\d+$/.test(n);
 }
 
+function normName(s) {
+  return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]/g, "");
+}
+
+// Каждый канал — «приложение» с его настоящим названием и номером: «открой Мужское кино»,
+// «открой канал 119». Порядковые синонимы («пятый канал») не добавляем, если так
+// называется настоящий канал (у вас «Пятый канал» — это 24-й).
 function channelApps(channels) {
-  const out = [];
-  const seen = new Set();
+  const realNames = new Set(channels.filter((c) => isMeaningfulChannelName(c.name)).map((c) => normName(c.name)));
+  const namesByNum = new Map();
   for (const c of channels) {
     const num = parseInt(c.number, 10);
-    if (!num || num > 99 || seen.has(num)) continue;
-    seen.add(num);
-    const ru = [`Канал ${num}`, `${num} канал`, `${ordinalRu(num)} канал`, `канал ${cardinalRu(num)}`];
-    if (isMeaningfulChannelName(c.name)) ru.unshift(String(c.name));
-    out.push({ key: "ch:" + num, names: [{ name_synonym: ru, lang: "ru" }, { name_synonym: [`Channel ${num}`], lang: "en" }] });
-    if (out.length >= 99) break;
+    if (!num) continue;
+    if (!namesByNum.has(num)) namesByNum.set(num, []);
+    if (isMeaningfulChannelName(c.name)) namesByNum.get(num).push(String(c.name));
+  }
+  const out = [];
+  for (const [num, names] of namesByNum) {
+    const ru = [...names];
+    ru.push(`Канал ${num}`, `${num} канал`);
+    if (num <= 99) {
+      const ord = `${ordinalRu(num)} канал`;
+      if (!realNames.has(normName(ord))) ru.push(ord);
+      ru.push(`канал ${cardinalRu(num)}`);
+    }
+    out.push({ key: "ch:" + num, names: [{ name_synonym: [...new Set(ru)], lang: "ru" }, { name_synonym: [`Channel ${num}`], lang: "en" }] });
+    if (out.length >= 200) break;
   }
   return out;
 }
@@ -357,7 +389,7 @@ function device(info) {
     name: { name: "Телевизор", defaultNames: ["LG TV"], nicknames: ["Телевизор", "ТВ", "Телик"] },
     willReportState: false,
     attributes,
-    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.4" },
+    deviceInfo: { manufacturer: "LG", model: "webOS TV", swVersion: "1.5" },
   };
 }
 
@@ -428,6 +460,7 @@ async function execute(h, payload) {
     }
     const mapped = (group.execution || []).map(toPhoneCommand);
     if (!mapped.length || mapped.some((m) => !m)) {
+      await log(h, "не поддерживается");
       results.push({ ids, status: "ERROR", errorCode: "functionNotSupported" });
       continue;
     }
@@ -435,6 +468,7 @@ async function execute(h, payload) {
       method: "POST",
       body: JSON.stringify({ cmds: mapped.map((m) => m.phone), states: Object.assign({}, ...mapped.map((m) => m.states)) }),
     })).json();
+    await log(h, "телефон " + JSON.stringify(mapped.map((m) => m.phone)) + " → " + JSON.stringify(res));
     if (res.ok) {
       results.push({ ids, status: "SUCCESS", states: { online: true, ...Object.assign({}, ...mapped.map((m) => m.states)) } });
     } else if (res.error === "timeout") {
@@ -461,6 +495,15 @@ export class Hub {
     const url = new URL(request.url);
     if (url.pathname === "/phone") return this.acceptPhone(request, url);
     if (url.pathname === "/info") return json(await this.info());
+    if (url.pathname === "/log") {
+      const logs = (await this.state.storage.get("logs")) || [];
+      logs.push(new Date().toISOString().slice(5, 19).replace("T", " ") + "  " + (await request.text()));
+      await this.state.storage.put("logs", logs.slice(-50));
+      return new Response("ok");
+    }
+    if (url.pathname === "/logs") {
+      return new Response(((await this.state.storage.get("logs")) || []).join("\n"), textHeaders());
+    }
     if (url.pathname === "/exec") {
       const body = await request.json();
       const res = await this.exec(body.cmds || []);

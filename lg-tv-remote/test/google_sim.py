@@ -91,6 +91,9 @@ check(any(c["names"] == ["Хабар"] for c in ch), f"SYNC: каналы с т�
 apps = [a["key"] for a in dev["attributes"]["availableApplications"]]
 check("netflix" in apps and "youtube.leanback.v4" in apps, f"SYNC: приложения {[a for a in apps if not a.startswith('ch:')]}")
 check("ch:5" in apps, f"SYNC: каналы как приложения ({sum(a.startswith('ch:') for a in apps)} шт.)")
+syn = {a["key"]: a["names"][0]["name_synonym"] for a in dev["attributes"]["availableApplications"]}
+check("Хабар" in syn.get("ch:7", []) and "Канал 7" in syn.get("ch:7", []), f"SYNC: у канала 7 настоящее название: {syn.get('ch:7')}")
+check("ch:150" in syn, "SYNC: каналы старше 99 тоже есть")
 check("input:HDMI_2" in apps and "yt:музыка" in apps, "SYNC: входы и музыка YouTube как приложения")
 check("action.devices.traits.InputSelector" in dev["traits"] and "action.devices.traits.TransportControl" in dev["traits"], "SYNC: входы и воспроизведение")
 check([i["key"] for i in dev["attributes"]["availableInputs"]] == ["HDMI_1", "HDMI_2"], "SYNC: входы с телефона")
